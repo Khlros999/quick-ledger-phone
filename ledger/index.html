@@ -551,7 +551,7 @@ function readPay() {
   ];
 }
 function validExpense(amount) {
-  return amount !== null && (amount > 0 || (editing?.cents < 0 && amount < 0));
+  return amount !== null && amount !== 0;
 }
 function updatePreview() {
   const amount = evaluate($('expression').value);
