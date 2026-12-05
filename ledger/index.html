@@ -27,6 +27,12 @@
 .cloud-panel .actions{margin-top:8px}
 .month-note textarea{width:100%;min-height:90px;resize:vertical;padding:10px;font:inherit;color:inherit;background:#fff;border:1px solid #bad0c5;border-radius:6px}
 .month-note textarea:focus-visible{outline:3px solid #bd7217;outline-offset:2px}
+.date-stepper{display:flex;align-items:center;gap:5px;max-width:100%}
+.date-stepper .date{min-width:0;flex:1}
+.date-stepper button{flex:none;width:40px;height:44px;padding:0;border:1px solid #bacfc6;border-radius:6px;background:#fff;color:#173b33;font-size:23px;line-height:1}
+.github-header{display:flex;align-items:center;gap:8px}
+.github-settings .remember{display:flex;align-items:center;gap:8px;margin-top:12px}
+.github-settings .remember input{flex:none;accent-color:#196755}
 body{line-height:1.55}
 .band strong,.stat strong,.monthly-figures dd,.report-number{
   font-family:"Segoe UI",system-ui,"Microsoft YaHei",sans-serif;
@@ -53,7 +59,7 @@ body{line-height:1.55}
 </style>
 </head>
 <body><main>
-<header class="mast"><div class="brand"><span class="mark" aria-hidden="true">¥</span>快速记账</div><span class="local">本机账本</span></header>
+<header class="mast"><div class="brand"><span class="mark" aria-hidden="true">¥</span>快速记账</div><div class="github-header"><button id="githubOpen" class="plain" type="button" aria-haspopup="dialog">同步</button></div></header>
 <nav aria-label="账本页面"><button data-view="daily" class="active" aria-current="page">记账</button><button data-view="month">月度</button><button data-view="year">年度</button><button data-view="salary">工资</button></nav>
 <p id="status" class="status muted" role="status"></p>
 <template id="cloudUi">
@@ -114,16 +120,16 @@ body{line-height:1.55}
 </section>
 <dialog id="editor"><header><h2 id="editorTitle"></h2><button type="button" class="small" id="close" aria-label="关闭">×</button></header>
 <form id="entryForm"><input id="expression" class="entry" type="text" inputmode="none" autocomplete="off" maxlength="160" placeholder="如 18+25+12" aria-label="金额算式"><div class="preview"><span class="muted">合计</span><strong id="preview"></strong></div><div id="keys" class="keys"></div><button id="save" class="primary save">保存记录</button></form><div id="editActions" class="actions" hidden><button type="button" id="remove" class="plain danger">删除记录</button></div></dialog>
-<section class="book-tools">
-<h2>GitHub 正式同步</h2>
+<footer class="book-tools" id="book-tools"><div class="actions"><button type="button" id="openImport" class="plain">导入账本</button><button type="button" id="exportBook" class="plain">导出备份</button><button type="button" id="openReset" class="plain danger">清空账本</button></div></footer>
+</main><dialog class="github-settings" id="githubDialog" aria-labelledby="githubTitle">
+<header><h2 id="githubTitle">GitHub 正式同步</h2><button id="githubClose" type="button" class="small" aria-label="关闭">×</button></header>
 <form id="githubForm"><div class="form">
 <label>账目仓库<input name="repo" value="Khlros999/quick-ledger-data" readonly></label>
 <label>GitHub 令牌<input name="token" type="password" autocomplete="off" required></label>
 <label>加密口令<input name="pass" type="password" minlength="12" autocomplete="off" required></label>
-</div><label><input name="remember" type="checkbox"> 记住此设备的令牌和口令</label>
+</div><label class="remember"><input name="remember" type="checkbox"> 记住此设备的令牌和口令</label>
 <div class="actions"><button class="primary">连接并拉取</button><button class="plain" id="githubSync" type="button" disabled>立即同步</button><button class="plain" id="githubForget" type="button">忘记凭据</button></div></form>
-<p id="githubStatus" role="status">连接正式账本</p></section><footer class="book-tools" id="book-tools"><div class="actions"><button type="button" id="openImport" class="plain">导入账本</button><button type="button" id="exportBook" class="plain">导出备份</button><button type="button" id="openReset" class="plain danger">清空账本</button></div></footer>
-</main>
+<p id="githubStatus" role="status">连接正式账本</p></dialog>
 <dialog id="importDialog" aria-labelledby="importTitle">
 <h2 class="reset-heading" id="importTitle">导入账本</h2>
 <label>Excel（.xlsx）或导出的备份（.json）<input id="excelFile" type="file" accept=".xlsx,.json"></label>
@@ -576,6 +582,32 @@ function updateEntries(entries, message) {
 
 $('day').value = today;
 $('monthInput').value = $('salaryMonth').value = today.slice(0, 7);
+for (const input of document.querySelectorAll('input.date[type="date"], input.date[type="month"]')) {
+  const monthly = input.type === 'month';
+  const wrapper = document.createElement('div');
+  wrapper.className = 'date-stepper';
+  input.before(wrapper);
+  wrapper.append(input);
+  for (const [direction, symbol] of [[-1, '‹'], [1, '›']]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = symbol;
+    button.title = monthly ? (direction < 0 ? '上个月' : '下个月') : (direction < 0 ? '上一天' : '下一天');
+    button.setAttribute('aria-label', button.title);
+    button.onclick = () => {
+      const current = input.value || (monthly ? today.slice(0, 7) : today);
+      const date = new Date(monthly ? current + '-01T00:00:00Z' : current + 'T00:00:00Z');
+      if (monthly) date.setUTCMonth(date.getUTCMonth() + direction);
+      else date.setUTCDate(date.getUTCDate() + direction);
+      const next = date.toISOString().slice(0, monthly ? 7 : 10);
+      if (!/^\d{4}-/.test(next) || next.startsWith('0000-')) return;
+      input.value = next;
+      input.dispatchEvent(new Event('change', {bubbles:true}));
+    };
+    if (direction < 0) wrapper.prepend(button);
+    else wrapper.append(button);
+  }
+}
 $('day').onchange = () => { if (!$('day').value) $('day').value = today; renderDay(); };
 $('monthInput').onchange = () => { if (!$('monthInput').value) $('monthInput').value = today.slice(0,7); renderMonth(); };
 $('monthNote').oninput = () => {
@@ -855,6 +887,8 @@ const base64ToBytes = value => Uint8Array.from(atob(value), char => char.charCod
 let githubConnection;
 const githubBaseKey = githubNamespace + '.base';
 const githubCredentialKey = githubNamespace + '.credentials';
+$('githubOpen').onclick = () => $('githubDialog').showModal();
+$('githubClose').onclick = () => $('githubDialog').close();
 
 async function githubCryptKey(password, salt) {
   const material = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey']);
