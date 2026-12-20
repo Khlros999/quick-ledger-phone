@@ -31,6 +31,9 @@
 .date-stepper .date{min-width:0;flex:1}
 .date-stepper button{flex:none;width:40px;height:44px;padding:0;border:1px solid #bacfc6;border-radius:6px;background:#fff;color:#173b33;font-size:23px;line-height:1}
 .github-header{display:flex;align-items:center;gap:8px}
+.github-header{flex-wrap:wrap;justify-content:flex-end}
+#githubSyncState[data-error="true"]{color:#8a2d29;font-weight:650}
+#searchFilters select{width:100%;min-height:44px;font:inherit}
 .github-settings .remember{display:flex;align-items:center;gap:8px;margin-top:12px}
 .github-settings .remember input{flex:none;accent-color:#196755}
 body{line-height:1.55}
@@ -59,8 +62,8 @@ body{line-height:1.55}
 </style>
 </head>
 <body><main>
-<header class="mast"><div class="brand"><span class="mark" aria-hidden="true">¥</span>快速记账</div><div class="github-header"><button id="githubOpen" class="plain" type="button" aria-haspopup="dialog">同步</button></div></header>
-<nav aria-label="账本页面"><button data-view="daily" class="active" aria-current="page">记账</button><button data-view="month">月度</button><button data-view="year">年度</button><button data-view="salary">工资</button></nav>
+<header class="mast"><div class="brand"><span class="mark" aria-hidden="true">¥</span>快速记账</div><div class="github-header"><span id="githubSyncState" class="muted" role="status">未确认同步</span><button id="githubOpen" class="plain" type="button" aria-haspopup="dialog">同步</button></div></header>
+<nav aria-label="账本页面"><button data-view="daily" class="active" aria-current="page">记账</button><button data-view="search">查账</button><button data-view="month">月度</button><button data-view="year">年度</button><button data-view="salary">工资</button></nav>
 <p id="status" class="status muted" role="status"></p>
 <template id="cloudUi">
   <div class="cloud-panel">
@@ -88,6 +91,16 @@ body{line-height:1.55}
 <div class="band"><div><p>当日支出</p><strong id="dayTotal"></strong></div><input class="date" type="date" id="day" aria-label="记账日期"></div>
 <div class="line"><h2>支出分类</h2><span id="dayLabel" class="muted"></span></div><div id="categoryRows" class="rows"></div>
 <div class="line"><h2>当日记录</h2><button id="undo" class="plain" hidden>撤销</button></div><div id="entries" class="rows"></div>
+</section>
+<section id="search" hidden>
+<div class="line"><h2>查找支出</h2></div>
+<div class="form" id="searchFilters">
+<label>开始日期<input id="searchFrom" type="date"></label>
+<label>结束日期<input id="searchTo" type="date"></label>
+<label>分类<select id="searchCategory"></select></label>
+<label>备注关键词<input id="searchNote" type="search"></label>
+</div>
+<p id="searchCount" class="muted" role="status"></p><div id="searchResults" class="rows"></div>
 </section>
 <section id="month" hidden>
 <div class="band"><div><p>本月总支出</p><strong id="monthTotal"></strong></div><input class="date" type="month" id="monthInput" aria-label="汇总月份"></div>
@@ -119,8 +132,10 @@ body{line-height:1.55}
 </div><div class="actions"><button class="primary">保存工资</button><span id="payContext" class="muted"></span></div></form>
 </section>
 <dialog id="editor"><header><h2 id="editorTitle"></h2><button type="button" class="small" id="close" aria-label="关闭">×</button></header>
-<form id="entryForm"><input id="expression" class="entry" type="text" inputmode="none" autocomplete="off" maxlength="160" placeholder="如 18+25+12" aria-label="金额算式"><div class="preview"><span class="muted">合计</span><strong id="preview"></strong></div><div id="keys" class="keys"></div><button id="save" class="primary save">保存记录</button></form><div id="editActions" class="actions" hidden><button type="button" id="remove" class="plain danger">删除记录</button></div></dialog>
-<footer class="book-tools" id="book-tools"><div class="actions"><button type="button" id="openImport" class="plain">导入账本</button><button type="button" id="exportBook" class="plain">导出备份</button><button type="button" id="openReset" class="plain danger">清空账本</button></div></footer>
+<form id="entryForm"><input id="expression" class="entry" type="text" inputmode="none" autocomplete="off" maxlength="160" placeholder="如 18+25+12" aria-label="金额算式"><div class="preview"><span class="muted">合计</span><strong id="preview"></strong></div><div id="keys" class="keys"></div><div class="form"><label>备注<input id="entryNote" maxlength="500"></label></div><button id="save" class="primary save">保存记录</button></form><div id="editActions" class="actions" hidden><button type="button" id="remove" class="plain danger">删除记录</button></div></dialog>
+<dialog id="categoryDialog" aria-labelledby="categoryTitle"><h2 id="categoryTitle">新增支出分类</h2>
+<form id="categoryForm"><div class="form"><label>分类名称<input id="categoryName" maxlength="24" required></label></div><div class="actions"><button type="button" class="plain" id="cancelCategory">取消</button><button class="primary">新增</button></div></form></dialog>
+<footer class="book-tools" id="book-tools"><div class="actions"><button type="button" id="openCategory" class="plain">新增分类</button><button type="button" id="openImport" class="plain">导入账本</button><button type="button" id="exportBook" class="plain">导出备份</button><button type="button" id="openReset" class="plain danger">清空账本</button></div></footer>
 </main><dialog class="github-settings" id="githubDialog" aria-labelledby="githubTitle">
 <header><h2 id="githubTitle">GitHub 正式同步</h2><button id="githubClose" type="button" class="small" aria-label="关闭">×</button></header>
 <form id="githubForm"><div class="form">
@@ -345,6 +360,7 @@ function store(next) {
     if (!readable) throw new Error();
     localStorage.setItem(key, JSON.stringify(next));
     state = next;
+    if (!$('search').hidden) renderSearch();
     document.dispatchEvent(new Event('ledgerchange'));
     return true;
   } catch {
@@ -371,9 +387,49 @@ function stats(items) {
   return items.map(([label, value]) => `<div class="stat"><span class="muted">${label}</span><strong>${value}</strong></div>`).join('');
 }
 function categories(rows) {
-  const amounts = names.map(() => 0);
-  for (const row of rows) amounts[row.category] += row.cents;
-  return names.map((name, index) => ({name, amount:amounts[index]}));
+  const amounts = new Map(categoryIds().map(id => [id,0]));
+  for (const row of rows) amounts.set(row.category, (amounts.get(row.category) ?? 0) + row.cents);
+  return [...amounts].map(([id,amount]) => ({name:categoryName(id),amount}));
+}
+function categoryIds() {
+  const custom = new Set(Object.keys(state.customCategories ?? {}));
+  for (const entry of state.entries) if (validCategoryId(entry.category)) custom.add(entry.category);
+  return [...names.keys(), ...custom];
+}
+function categoryName(id) { return typeof id === 'number' ? names[id] : id.slice(7); }
+function escapeLabel(value) {
+  return value.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
+function validCategoryId(id) {
+  return typeof id === 'string' && id.startsWith('custom:') && id.length <= 31 && id.slice(7).trim().length > 0;
+}
+function renderSearch() {
+  const select = $('searchCategory');
+  const selected = select.value;
+  select.replaceChildren(new Option('全部分类',''), ...categoryIds().map(id => new Option(categoryName(id), String(id))));
+  select.value = [...select.options].some(option => option.value === selected) ? selected : '';
+  const from = $('searchFrom').value, to = $('searchTo').value;
+  const keyword = $('searchNote').value.trim().toLowerCase();
+  const results = $('searchResults');
+  results.replaceChildren();
+  if (from && to && from > to) { $('searchCount').textContent = '开始日期不能晚于结束日期'; return; }
+  const rows = state.entries.filter(row => {
+    const start = row.monthly ? row.date + '-01' : row.date;
+    const end = row.monthly ? row.date + '-31' : row.date;
+    return (!from || end >= from) && (!to || start <= to) && (!select.value || String(row.category) === select.value)
+      && (row.note ?? '').toLowerCase().includes(keyword);
+  }).sort((a,b) => b.date.localeCompare(a.date));
+  $('searchCount').textContent = `找到 ${rows.length} 条支出`;
+  for (const row of rows) {
+    const item = document.createElement('div');
+    item.className = 'item';
+    const detail = document.createElement('span');
+    detail.textContent = [row.date, categoryName(row.category), row.note].filter(Boolean).join(' · ');
+    const amount = document.createElement('strong');
+    amount.textContent = money(row.cents);
+    item.append(detail, amount);
+    results.append(item);
+  }
 }
 function reportTable(titleId, label, shareLabel, rows) {
   return `<table class="report-table" aria-labelledby="${titleId}"><colgroup><col><col><col></colgroup>
@@ -387,7 +443,7 @@ function reportTable(titleId, label, shareLabel, rows) {
 
 function categoryReport(titleId, items, total) {
   return reportTable(titleId, '类别', '占比', items.map(({name, amount}) => ({
-    name, amount, share:ratio(amount, total),
+    name:escapeLabel(name), amount, share:ratio(amount, total),
     bar:total > 0 ? Math.max(0, Math.min(100, amount / total * 100)) : 0,
   })));
 }
@@ -397,13 +453,17 @@ function renderDay() {
   const date = $('day').value;
   $('dayTotal').textContent = money(sum(entries));
   $('dayLabel').textContent = date === today ? '今天' : date;
-  $('categoryRows').innerHTML = names.map((name, index) => `<div class="item"><div class="name"><span class="icon">${svg(symbols[index])}</span><strong>${name}</strong></div><div class="right"><strong>${money(sum(entries.filter(entry => entry.category === index)))}</strong><button class="small" data-add="${index}" aria-label="记录${name}">${svg('M12 5v14M5 12h14')}</button></div></div>`).join('');
+  $('categoryRows').innerHTML = categoryIds().map(id => {
+    const name = escapeLabel(categoryName(id));
+    return `<div class="item"><div class="name"><span class="icon">${svg(symbols[id] ?? 'M5 12h14')}</span><strong>${name}</strong></div><div class="right"><strong>${money(sum(entries.filter(entry => entry.category === id)))}</strong><button class="small" data-add="${escapeLabel(String(id))}" aria-label="记录${name}">${svg('M12 5v14M5 12h14')}</button></div></div>`;
+  }).join('');
   $('entries').replaceChildren();
   if (!entries.length) $('entries').innerHTML = '<div class="empty">这天还没有记录</div>';
   for (const entry of entries.slice().reverse()) {
     const row = document.createElement('div');
     row.className = 'item';
-    row.innerHTML = `<div><strong>${names[entry.category]}</strong><div class="muted expr"></div></div><div class="right"><strong>${money(entry.cents)}</strong><button class="small" aria-label="修改${names[entry.category]}记录">${svg('m4 17 13-13 3 3L7 20H4v-3Z')}</button></div>`;
+    const name = escapeLabel(categoryName(entry.category));
+    row.innerHTML = `<div><strong>${name}</strong><div class="muted expr"></div></div><div class="right"><strong>${money(entry.cents)}</strong><button class="small" aria-label="修改${name}记录">${svg('m4 17 13-13 3 3L7 20H4v-3Z')}</button></div>`;
     row.querySelector('.expr').textContent = entry.note ? `${entry.expression} · ${entry.note}` : entry.expression;
     row.querySelector('button').onclick = () => openEntry(entry.category, entry);
     $('entries').append(row);
@@ -561,7 +621,8 @@ function updatePreview() {
 function openEntry(category, entry = null) {
   selectedCategory = category;
   editing = entry;
-  $('editorTitle').textContent = `${entry ? '修改' : '记录'} · ${names[category]}`;
+  $('editorTitle').textContent = `${entry ? '修改' : '记录'} · ${categoryName(category)}`;
+  $('entryNote').value = entry?.note ?? '';
   $('expression').value = entry?.expression ?? '';
   $('editActions').hidden = !entry;
   updatePreview();
@@ -656,8 +717,29 @@ document.querySelector('nav').onclick = event => {
     if (active) tab.setAttribute('aria-current','page'); else tab.removeAttribute('aria-current');
     $(tab.dataset.view).hidden = !active;
   }
+  if (target.dataset.view === 'search') renderSearch();
 };
-$('categoryRows').onclick = event => { const button=event.target.closest('[data-add]'); if (button) openEntry(Number(button.dataset.add)); };
+$('searchFilters').addEventListener('input', renderSearch);
+$('openCategory').onclick = () => { $('categoryForm').reset(); $('categoryName').setCustomValidity(''); $('categoryDialog').showModal(); };
+$('cancelCategory').onclick = () => $('categoryDialog').close();
+$('categoryName').oninput = () => $('categoryName').setCustomValidity('');
+$('categoryForm').onsubmit = event => {
+  event.preventDefault();
+  const name = $('categoryName').value.trim();
+  if (!name || categoryIds().some(id => categoryName(id) === name)) {
+    $('categoryName').setCustomValidity(name ? '已有同名分类' : '请输入分类名称');
+    $('categoryName').reportValidity();
+    return;
+  }
+  if (store({...state, customCategories:{...state.customCategories, ['custom:' + name]:true}})) {
+    $('categoryDialog').close();
+    renderDay(); renderMonth(); renderYear();
+  }
+};
+$('categoryRows').onclick = event => {
+  const button = event.target.closest('[data-add]');
+  if (button) openEntry(validCategoryId(button.dataset.add) ? button.dataset.add : Number(button.dataset.add));
+};
 $('close').onclick = () => $('editor').close();
 $('expression').oninput = updatePreview;
 const keys = ['7','8','9','+','4','5','6','−','1','2','3','⌫','0','00','.','清空'];
@@ -680,7 +762,7 @@ $('entryForm').onsubmit = event => {
   const expression = normalize($('expression').value);
   const cents = evaluate(expression);
   if (!validExpense(cents)) return;
-  const entry = {note:editing?.note, id:editing?.id ?? globalThis.crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`, date:editing?.date ?? $('day').value, category:selectedCategory, cents, expression};
+  const entry = {note:$('entryNote').value.trim() || undefined, id:editing?.id ?? globalThis.crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`, date:editing?.date ?? $('day').value, category:selectedCategory, cents, expression};
   updateEntries(editing ? state.entries.map(row=>row.id===entry.id ? entry : row) : [...state.entries, entry], editing ? '记录已修改' : '支出已保存');
 };
 $('remove').onclick = () => { if (editing) updateEntries(state.entries.filter(row=>row.id!==editing.id), '记录已删除，可以撤销'); };
@@ -688,9 +770,9 @@ $('undo').onclick = () => { if (undo && store({...state, entries:undo})) { undo=
 let pendingImport = null;
 let pendingReset = null;
 let cloudBookActions = null;
-function emptyBook(book) { return book.entries.length === 0 && Object.keys(book.salary).length === 0 && Object.keys(book.notes ?? {}).length === 0; }
+function emptyBook(book) { return book.entries.length === 0 && Object.keys(book.salary).length === 0 && Object.keys(book.notes ?? {}).length === 0 && Object.keys(book.customCategories ?? {}).length === 0; }
 function describeBook(book) {
-  return `${book.entries.length} 条支出、${Object.keys(book.salary).length} 个月工资、${Object.keys(book.notes ?? {}).length} 条月度备注`;
+  return `${book.entries.length} 条支出、${Object.keys(book.salary).length} 个月工资、${Object.keys(book.notes ?? {}).length} 条月度备注、${Object.keys(book.customCategories ?? {}).length} 个自定义分类`;
 }
 async function replacementTarget() {
   const raw = localStorage.getItem(key);
@@ -731,7 +813,7 @@ async function readBackup(file) {
   const hasValidEntry = entry => entry && typeof entry.id === 'string' && typeof entry.date === 'string'
     && (entry.monthly === undefined || typeof entry.monthly === 'boolean')
     && (entry.monthly ? month : date).test(entry.date)
-    && Number.isInteger(entry.category) && entry.category >= 0 && entry.category < names.length
+    && ((Number.isInteger(entry.category) && entry.category >= 0 && entry.category < names.length) || validCategoryId(entry.category))
     && Number.isSafeInteger(entry.cents) && typeof entry.expression === 'string'
     && (entry.note == null || typeof entry.note === 'string');
   const hasValidPay = ([name, values]) => month.test(name) && Array.isArray(values) && values.length >= 6 && values.length <= 11
@@ -742,7 +824,10 @@ async function readBackup(file) {
   const notes = book?.notes;
   const validNotes = notes === undefined || (notes && typeof notes === 'object' && !Array.isArray(notes)
     && Object.entries(notes).every(([period, note]) => month.test(period) && typeof note === 'string' && note.length <= 2000));
-  if (version !== 1 || !Array.isArray(book?.entries) || !book.entries.every(hasValidEntry)
+  const custom = book?.customCategories;
+  const validCustom = custom === undefined || (custom && typeof custom === 'object' && !Array.isArray(custom)
+    && Object.entries(custom).every(([id,value]) => validCategoryId(id) && value === true));
+  if (version !== 1 || !Array.isArray(book?.entries) || !book.entries.every(hasValidEntry) || !validCustom
     || new Set(book.entries.map(entry => entry.id)).size !== book.entries.length
     || !book.salary || Array.isArray(book.salary) || typeof book.salary !== 'object'
     || !Object.entries(book.salary).every(hasValidPay) || !validNotes) throw new Error('此文件不是有效的快速记账备份。');
@@ -887,6 +972,22 @@ const base64ToBytes = value => Uint8Array.from(atob(value), char => char.charCod
 let githubConnection;
 const githubBaseKey = githubNamespace + '.base';
 const githubCredentialKey = githubNamespace + '.credentials';
+let githubConfirmed = JSON.parse(localStorage.getItem(githubBaseKey) ?? 'null');
+let githubSyncing = false;
+let githubFailed = false;
+
+function githubFingerprint(book) {
+  const map = value => Object.entries(value ?? {}).sort(([a],[b]) => a.localeCompare(b));
+  return JSON.stringify([map(Object.fromEntries(book.entries.map(entry => [entry.id,map(JSON.parse(JSON.stringify(entry)))]))),
+    map(book.salary), map(book.notes), map(book.customCategories)]);
+}
+function renderGitHubSyncState() {
+  const label = $('githubSyncState');
+  label.dataset.error = String(githubFailed);
+  label.textContent = githubSyncing ? '同步中' : githubFailed ? '同步失败'
+    : githubConfirmed && githubFingerprint(state) === githubFingerprint(githubConfirmed) ? '已同步' : '待同步';
+}
+document.addEventListener('ledgerchange', renderGitHubSyncState);
 $('githubOpen').onclick = () => $('githubDialog').showModal();
 $('githubClose').onclick = () => $('githubDialog').close();
 
@@ -934,7 +1035,10 @@ function githubMerge(base, local, remote) {
   }
   const entries = book => new Map(book.entries.map(row => [row.id,row]));
   const fields = (book, name) => new Map(Object.entries(book[name] ?? {}));
-  return {entries:[...merge(entries(base), entries(local), entries(remote)).values()],
+  const mergedEntries = [...merge(entries(base), entries(local), entries(remote)).values()];
+  const custom = merge(fields(base,'customCategories'), fields(local,'customCategories'), fields(remote,'customCategories'));
+  for (const entry of mergedEntries) if (validCategoryId(entry.category)) custom.set(entry.category,true);
+  return {entries:mergedEntries, customCategories:Object.fromEntries(custom),
     salary:Object.fromEntries(merge(fields(base,'salary'), fields(local,'salary'), fields(remote,'salary'))),
     notes:Object.fromEntries(merge(fields(base,'notes'), fields(local,'notes'), fields(remote,'notes')))};
 }
@@ -964,9 +1068,14 @@ function githubApply(book) {
 async function githubBusy(operation) {
   const buttons = [...$('githubForm').querySelectorAll('button')];
   buttons.forEach(button => { button.disabled = true; });
+  githubSyncing = true;
+  githubFailed = false;
+  renderGitHubSyncState();
   try { await operation(); }
-  catch (error) { githubStatus(error.message); }
+  catch (error) { githubFailed = true; githubStatus(error.message); }
   finally {
+    githubSyncing = false;
+    renderGitHubSyncState();
     buttons.forEach(button => { button.disabled = false; });
     $('githubSync').disabled = !githubConnection;
   }
@@ -984,6 +1093,7 @@ function githubConnect(connection, remember) {
     if (!saved && !emptyBook(state) && !emptyBook(remote.book)) throw new Error('本机和仓库都有账目。请先导出本机账目，再用空账本连接。');
     githubApply(githubMerge(base,state,remote.book));
     localStorage.setItem(githubBaseKey, JSON.stringify(remote.book));
+    githubConfirmed = remote.book;
     githubConnection = connection;
     if (remember) localStorage.setItem(githubCredentialKey, JSON.stringify(connection));
     else localStorage.removeItem(githubCredentialKey);
@@ -1002,9 +1112,11 @@ $('githubForm').onsubmit = event => {
 $('githubForget').onclick = () => {
   localStorage.removeItem(githubCredentialKey);
   githubConnection = undefined;
+  githubFailed = false;
   $('githubForm').reset();
   $('githubSync').disabled = true;
   githubStatus('已忘记令牌和口令。');
+  renderGitHubSyncState();
 };
 
 $('githubSync').onclick = () => githubBusy(async () => {
@@ -1013,7 +1125,7 @@ $('githubSync').onclick = () => githubBusy(async () => {
   const remote = await githubRead(connection);
   const local = state;
   const book = githubMerge(base,local,remote.book);
-  if (JSON.stringify(book) !== JSON.stringify(remote.book)) {
+  if (githubFingerprint(book) !== githubFingerprint(remote.book)) {
     const encrypted = await githubEncrypt(book,connection.pass);
     const response = await githubRequest(connection, '/contents/ledger.json', {
       method:'PUT', body:JSON.stringify({message:'Update encrypted ledger', sha:remote.sha, content:btoa(encrypted)}),
@@ -1023,10 +1135,12 @@ $('githubSync').onclick = () => githubBusy(async () => {
   }
   githubApply(githubMerge(local,state,book));
   localStorage.setItem(githubBaseKey, JSON.stringify(book));
-  githubStatus('已同步到 GitHub。');
+  githubConfirmed = book;
+  githubStatus(githubFingerprint(state) === githubFingerprint(book) ? '已同步到 GitHub。' : '还有新改动待同步。');
 });
 
 const remembered = JSON.parse(localStorage.getItem(githubCredentialKey) ?? 'null');
+renderGitHubSyncState();
 if (remembered) {
   $('githubForm').elements.remember.checked = true;
   githubConnect(remembered, true);
