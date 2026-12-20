@@ -27,13 +27,25 @@
 .cloud-panel .actions{margin-top:8px}
 .month-note textarea{width:100%;min-height:90px;resize:vertical;padding:10px;font:inherit;color:inherit;background:#fff;border:1px solid #bad0c5;border-radius:6px}
 .month-note textarea:focus-visible{outline:3px solid #bd7217;outline-offset:2px}
-.date-stepper{display:flex;align-items:center;gap:5px;max-width:100%}
-.date-stepper .date{min-width:0;flex:1}
-.date-stepper button{flex:none;width:40px;height:44px;padding:0;border:1px solid #bacfc6;border-radius:6px;background:#fff;color:#173b33;font-size:23px;line-height:1}
+.date-stepper{--date-height:46px;display:flex;align-items:stretch;gap:5px;max-width:100%}
+.date-stepper .date{min-width:0;flex:1;height:var(--date-height);padding:0 8px}
+.date-stepper button{flex:none;width:44px;height:var(--date-height);padding:0;border:1px solid #bacfc6;border-radius:6px;background:#fff;color:#173b33;font-size:23px;line-height:1}
 .github-header{display:flex;align-items:center;gap:8px}
 .github-header{flex-wrap:wrap;justify-content:flex-end}
 #githubSyncState[data-error="true"]{color:#8a2d29;font-weight:650}
-#searchFilters select{width:100%;min-height:44px;font:inherit}
+#searchFilters{grid-auto-rows:minmax(0,auto)}
+#searchFilters label{min-width:0;grid-template-rows:auto 46px}
+#searchFilters :is(input,select){
+  display:block;width:100%;min-width:0;height:46px;padding:0 9px;
+  border:1px solid #bad0c5;border-radius:6px;background:#fff;color:inherit;font:inherit;
+}
+#searchFilters input[type="date"]::-webkit-date-and-time-value,
+.date-stepper input::-webkit-date-and-time-value{text-align:left}
+@media(max-width:520px){
+  #yearStats{grid-template-columns:minmax(0,1fr)}
+  #yearStats .stat{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+  #yearStats .stat strong{margin-top:0;text-align:right;font-size:15px;white-space:nowrap}
+}
 .github-settings .remember{display:flex;align-items:center;gap:8px;margin-top:12px}
 .github-settings .remember input{flex:none;accent-color:#196755}
 body{line-height:1.55}
